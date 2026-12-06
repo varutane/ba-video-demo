@@ -58,6 +58,11 @@
     background: #2e7d4f; color: #fff; text-decoration: none;
     padding: 12px 22px; border-radius: 10px; font-size: 16px; font-weight: bold;
   }
+  #shareBtn {
+    display: none; margin: 10px auto 0; width: fit-content; cursor: pointer;
+    background: #c13584; color: #fff; border: none;
+    padding: 12px 22px; border-radius: 10px; font-size: 16px; font-weight: bold;
+  }
   .note { font-size: 12px; color: #999; text-align: center; }
   #audioFileBox { display: none; padding: 4px 8px 2px; }
   #audioFileBox label.file {
@@ -158,6 +163,7 @@
   <canvas id="cv" width="720" height="1280"></canvas>
   <video id="preview" controls playsinline></video>
   <a id="dl" href="#" download="before-after.webm">動画をダウンロード</a>
+  <button id="shareBtn" type="button">SNSに共有（Instagramなど）</button>
 </section>
 
 <p class="note">※ 動画を作っている間（約9秒）は、そのままお待ちください。Chrome推奨です。</p>
@@ -1050,9 +1056,30 @@ document.getElementById('makeBtn').addEventListener('click', function () {
     dl.href = url;
     dl.download = type.indexOf('mp4') >= 0 ? 'before-after.mp4' : 'before-after.webm';
     dl.style.display = 'block';
-    setStatus('できました。下で確認して、ダウンロードしてください。');
+    lastVideoBlob = blob;
+    lastVideoName = dl.download;
+    var shareBtn = document.getElementById('shareBtn');
+    var shareFile = new File([blob], lastVideoName, { type: type });
+    shareBtn.style.display = (navigator.canShare && navigator.canShare({ files: [shareFile] })) ? 'block' : 'none';
+    setStatus('できました。下で確認して、ダウンロードまたは共有してください。');
     btn.disabled = false;
     making = false;
+  });
+});
+
+/* ===== SNS共有（Web Share API。スマホではInstagram等が共有先に出る） ===== */
+var lastVideoBlob = null;
+var lastVideoName = 'before-after.mp4';
+document.getElementById('shareBtn').addEventListener('click', function () {
+  if (!lastVideoBlob) return;
+  var file = new File([lastVideoBlob], lastVideoName, { type: lastVideoBlob.type });
+  if (!(navigator.canShare && navigator.canShare({ files: [file] }))) {
+    setStatus('この端末・ブラウザでは直接共有できません。ダウンロードしてから投稿してください。');
+    return;
+  }
+  navigator.share({ files: [file], title: 'ビフォーアフター動画' }).catch(function (e) {
+    if (e && e.name === 'AbortError') return; // ユーザーが共有をやめただけ
+    setStatus('共有できませんでした。ダウンロードしてから投稿してください。');
   });
 });
 
