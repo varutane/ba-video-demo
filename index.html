@@ -946,11 +946,13 @@ document.getElementById('fileLogo').addEventListener('change', function (ev) {
 
 /* ===== 動画生成 ===== */
 function pickMime() {
+  // Instagram等が受け付ける mp4 を優先（webm は共有先で弾かれることがある）
   var cands = [
+    'video/mp4;codecs=avc1.640028,mp4a.40.2',
+    'video/mp4',
     'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
-    'video/webm',
-    'video/mp4'
+    'video/webm'
   ];
   for (var i = 0; i < cands.length; i++) {
     if (window.MediaRecorder && MediaRecorder.isTypeSupported(cands[i])) return cands[i];
