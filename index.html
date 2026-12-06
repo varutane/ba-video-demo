@@ -138,7 +138,6 @@
     <label><input type="radio" name="music" value="suno1" checked>フレッシュ（明るいポップ）</label>
     <label><input type="radio" name="music" value="suno2">カフェ（アコースティック）</label>
     <label><input type="radio" name="music" value="suno3">シティポップ</label>
-    <label><input type="radio" name="music" value="suno4">ピアノ（上品）</label>
     <label><input type="radio" name="music" value="suno5">チル（エレクトロ）</label>
     <label><input type="radio" name="music" value="file">自分の音源ファイル</label>
     <label><input type="radio" name="music" value="none">音楽なし</label>
@@ -752,7 +751,9 @@ function scheduleUserAudio(ac, dest, buffer, startAt, dur, offset) {
   var src = ac.createBufferSource();
   src.buffer = buffer;
   var g = ac.createGain();
-  g.gain.setValueAtTime(1, startAt);
+  // offset位置から波形の途中で始まるため、短いフェードインで「プツ」というクリック音を消す
+  g.gain.setValueAtTime(0.0001, startAt);
+  g.gain.linearRampToValueAtTime(1, startAt + 0.05);
   if (buffer.duration - off < dur) {
     src.loop = true;
   } else {
@@ -770,8 +771,9 @@ function scheduleUserAudio(ac, dest, buffer, startAt, dur, offset) {
 var SUNO_TRACKS = {
   suno1: { src: 'audio/fresh-finish-a.mp3', offset: 1.40 },
   suno2: { src: 'audio/salon-cafe-a.mp3', offset: 62.09 },
-  suno3: { src: 'audio/city-gloss-a.mp3', offset: 42.99 },
-  suno4: { src: 'audio/quiet-elegance-a.mp3', offset: 64.54 },
+  // トランプ型は白フラッシュ(5.70)にアクセントが合うよう offset を別持ち（2026-12-06 耳判定：切り替わりで「ブツ」と浮く）
+  suno3: { src: 'audio/city-gloss-a.mp3', offset: 42.99, trumpOffset: 42.90 },
+  // suno4 quiet-elegance は内蔵から外した（2026-12-06 菜摘：インスタに合わない。音源ファイルは audio/ に残置）
   suno5: { src: 'audio/soft-reset-a.mp3', offset: 37.62 }
 };
 var sunoBuffers = {};
@@ -879,6 +881,41 @@ document.getElementById('sampleBtn').addEventListener('click', function () {
     .catch(function () { setStatus('サンプルを読み込めませんでした。'); });
 });
 
+/* ===== 連携：カルテから写真を受け取る（kumadori-handoff v1） ===== */
+var HANDOFF_SENDERS = ['https://karte-demo.pages.dev'];
+
+function setHandoffPhoto(dataUrl, isBefore) {
+  loadImage(dataUrl).then(function (img) {
+    if (isBefore) {
+      imgBefore = img;
+      document.getElementById('thumbBefore').src = dataUrl;
+    } else {
+      imgAfter = img;
+      document.getElementById('thumbAfter').src = dataUrl;
+    }
+    refreshStage();
+    setStatus('カルテから写真を受け取りました。');
+  }).catch(function () { setStatus('受け取った写真を読み込めませんでした。'); });
+}
+
+window.addEventListener('message', function (e) {
+  if (HANDOFF_SENDERS.indexOf(e.origin) < 0) return;
+  var d = e.data;
+  if (!d || d.type !== 'kumadori-handoff' || d.version !== 1 || !d.images) return;
+  d.images.forEach(function (it) {
+    if (!it || !it.dataUrl) return;
+    if (it.role === 'before') setHandoffPhoto(it.dataUrl, true);
+    else if (it.role === 'after') setHandoffPhoto(it.dataUrl, false);
+  });
+});
+
+// 送信側へ「受け取り準備OK」を知らせる（相手オリジンにだけ届く）
+if (window.opener) {
+  HANDOFF_SENDERS.forEach(function (origin) {
+    try { window.opener.postMessage({ type: 'kumadori-handoff-ready' }, origin); } catch (e) {}
+  });
+}
+
 document.getElementById('patternChoices').addEventListener('change', refreshStage);
 document.getElementById('fitChoices').addEventListener('change', refreshStage);
 
@@ -956,7 +993,9 @@ document.getElementById('makeBtn').addEventListener('click', function () {
       if (music === 'file') {
         scheduleUserAudio(ac, comp, userAudioBuffer, ac.currentTime + 0.1, TOTAL);
       } else if (SUNO_TRACKS[music]) {
-        scheduleUserAudio(ac, comp, sunoBuffers[music], ac.currentTime + 0.1, TOTAL, SUNO_TRACKS[music].offset);
+        var trackOffset = (pattern === 'trump' && SUNO_TRACKS[music].trumpOffset != null)
+          ? SUNO_TRACKS[music].trumpOffset : SUNO_TRACKS[music].offset;
+        scheduleUserAudio(ac, comp, sunoBuffers[music], ac.currentTime + 0.1, TOTAL, trackOffset);
       } else {
         scheduleTrack(ac, comp, music, ac.currentTime + 0.1, TOTAL);
       }
